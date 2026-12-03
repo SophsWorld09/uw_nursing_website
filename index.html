@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#241638">
+<meta name="description" content="Plan your path to UW Nursing and track school, work, volunteering, and résumé highlights.">
+<title>UW Nursing</title>
+<link rel="stylesheet" href="styles.css">
+<script src="data.js" defer></script>
+<script src="bellevue-transfer.js" defer></script>
+<script src="transfer-checker.js" defer></script>
+<script src="app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<aside id="sidebar" class="sidebar" aria-label="Workspace navigation"></aside>
+<div class="shell">
+<header class="top"><button class="icon-btn mobile-menu" id="menu" aria-label="Toggle navigation" aria-controls="sidebar" aria-expanded="false"></button><span id="breadcrumb"></span><button class="btn primary" data-action="add-hour" id="global-add">Log hours</button></header>
+<main id="main" tabindex="-1"></main>
+</div>
+<div id="shade" class="shade" hidden></div>
+<dialog id="dialog"></dialog>
+<div id="notice" role="status" class="toast" hidden></div>
+<input id="import-file" type="file" accept=".json,application/json" hidden>
+</body>
+</html>
