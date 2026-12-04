@@ -35,19 +35,8 @@ function primaryTransferCodes(listing){
   }
   return numbers.map(n=>normalizeTransferCode(subject+n));
 }
-function uwTransferCodes(listing){
-  const source=listing.toUpperCase().replace(/\([^)]*\)|\[[^\]]*\]/g,'')
-    .split(/\b(?:IF|OTHERWISE|WHEN|PROVIDED|UNLESS)\b|;/)[0];
-  const keys=new Set();
-  let subject='';
-  for(const match of source.matchAll(/(?:^|[,/+–-]|\b(?:AND|OR)\b)\s*(?:([A-Z]+(?:\s+[A-Z]+)*)\s*)?(\d(?:\d{2}[A-Z]?|XX))\b/g)){
-    if(match[1]) subject=match[1];
-    if(subject) keys.add(normalizeTransferCode(subject+match[2]));
-  }
-  return [...keys];
-}
 const transferRows=bellevueTransferRows.map(([subject,bellevue,uw,areas,effective])=>({
-  subject,bellevue,uw,areas,effective,codes:primaryTransferCodes(bellevue),uwCodes:uwTransferCodes(uw),historical:/^§|\bthru\b|^Prior to/i.test(effective)||bellevue.startsWith('§')
+  subject,bellevue,uw,areas,effective,codes:primaryTransferCodes(bellevue),historical:/^§|\bthru\b|^Prior to/i.test(effective)||bellevue.startsWith('§')
 }));
 function transferMatches(query){
   const code=normalizeTransferCode(query);
@@ -66,9 +55,9 @@ function transferMatches(query){
   return scored.sort((a,b)=>Number(a.item.historical)-Number(b.item.historical)||a.rank-b.rank)
     .map(result=>result.item);
 }
-function transferResults(query,reverse=false){
-  if(!query.trim()) return empty(reverse?'Look up a UW course':'Look up a Bellevue course',reverse?'Enter a UW Seattle course code to see Bellevue matches.':'Enter a course code from your schedule or transcript.');
-  const found=reverse?reverseTransferMatches(query):transferMatches(query);
+function transferResults(query){
+  if(!query.trim()) return empty('Look up a Bellevue course','Enter a course code from your schedule or transcript.');
+  const found=transferMatches(query);
   if(!found.length) return empty('No matching entry in the UW guide','Check the exact course code. Ask UW Admissions about an unlisted course.',externalLink('Open the official guide',transferGuide));
   const cards=found.slice(0,32).map(item=>{
     const nursing=item.historical?'':item.codes.map(key=>transferNursingNotes[key]).find(Boolean);
@@ -81,20 +70,9 @@ function transferResults(query,reverse=false){
   return '<p class="small muted transfer-count" role="status">'+found.length+' '+(found.length===1?'matching entry':'matching entries')+(found.length>32?' · first 32 shown':'')+'</p>'
     +'<div class="stack">'+cards+'</div>';
 }
-function reverseTransferMatches(query){
-  const code=normalizeTransferCode(query).replace(/^UW(?=[A-Z])/,'');
-  if(!code) return [];
-  const completeCode=/[A-Z]\d(?:\d{2}[A-Z]?|XX)$/.test(code);
-  return transferRows.filter(item=>item.uwCodes.some(key=>completeCode?key===code:key.startsWith(code)))
-    .sort((a,b)=>Number(a.historical)-Number(b.historical));
-}
-let reverseTransferQuery='';
 function courseEquivalencyPage(){
   main.innerHTML=pageHead(link('UW Nursing requirements','uw-requirements'))
-    +'<div class="stack"><section class="panel stack"><h2>UW Seattle → Bellevue College</h2>'
-    +'<label class="field"><span>UW Seattle course</span><input name="reverse-transfer-query" type="search" autocomplete="off" placeholder="e.g. ENGL 131" value="'+esc(reverseTransferQuery)+'"></label>'
-    +'<div class="actions">'+['ENGL 131','CHEM 142','BIOL 118','NUTR 200'].map(code=>button(code,'reverse-transfer-example',{id:code})).join('')+'</div>'
-    +'<div id="reverse-transfer-results">'+transferResults(reverseTransferQuery,true)+'</div></section>'
+    +'<div class="stack">'
     +'<section class="panel stack"><h2>Bellevue College → UW Seattle</h2>'
     +'<label class="field"><span>Bellevue College course</span><input name="transfer-query" type="search" autocomplete="off" placeholder="e.g. BIOL& 241" value="'+esc(view.transferQuery)+'"></label>'
     +'<div class="actions">'+transferExamples.map(code=>button(code,'transfer-example',{id:code})).join('')+'</div>'
@@ -109,20 +87,6 @@ function courseEquivalencyPage(){
 }
 document.addEventListener('DOMContentLoaded',()=>{
   paths['course-equivalency']='Equivalency Checker';
-  descriptions['course-equivalency']='Look up a course in either direction using the UW Seattle transfer guide.';
-  main.addEventListener('input',event=>{
-    if(event.target.name!=='reverse-transfer-query') return;
-    reverseTransferQuery=event.target.value;
-    main.querySelector('#reverse-transfer-results').innerHTML=transferResults(reverseTransferQuery,true);
-  });
-  main.addEventListener('click',event=>{
-    const example=event.target.closest('[data-action="reverse-transfer-example"]');
-    if(!example) return;
-    const field=main.querySelector('[name="reverse-transfer-query"]');
-    field.value=example.dataset.id;
-    field.dispatchEvent(new Event('input',{bubbles:true}));
-    field.focus();
-  });
   updateNavigation();
   if(view.page==='course-equivalency') courseEquivalencyPage();
 });
