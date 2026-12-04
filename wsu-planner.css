@@ -1,0 +1,9 @@
+.wsu-dashboard{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:16px;align-items:start}
+.wsu-meters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.wsu-meters progress{display:block;width:100%;height:12px;margin-top:5px;accent-color:var(--purple)}
+.wsu-list{list-style:none;margin:0;padding:0}
+.wsu-list li{padding:10px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.wsu-list p{margin:4px 0}
+.wsu-note{margin-top:8px}
+@media(max-width:850px){.wsu-dashboard{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:380px){.wsu-meters{grid-template-columns:minmax(0,1fr)}}
