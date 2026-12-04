@@ -98,6 +98,8 @@
         +'<h3>My placements and opportunities</h3>'+volunteerList()+'</section></div>';
     };
 
+    delete schoolingViews['school-overlap'];
+
     const schoolNav = navGroups[1][1];
     schoolNav.splice(0,schoolNav.length,
       ['liberty-requirements','checklist'],[uwPage,'cap'],['course-calendar','calendar'],
@@ -148,6 +150,7 @@
     });
 
     if (initialHash==='#wsu-requirements') history.replaceState({},'','#'+uwPage);
+    if (initialHash==='#school-overlap') history.replaceState({},'','#liberty-requirements');
     route();
   });
 }
