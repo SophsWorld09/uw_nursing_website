@@ -70,6 +70,8 @@
       const progress = uwDashboardProgress();
       const completed = progress.filter(row => row.complete).length;
       const inProgress = state.courses.filter(item => item.status==='In progress');
+      const completedCourses = state.courses.filter(item => item.status==='Completed')
+        .sort((a,b) => quarterIndex(b)-quarterIndex(a));
       const planned = state.courses.filter(item => item.status==='Planned' && quarterIndex(item)>=0);
       const activeQuarter = Math.max(-1,...inProgress.map(quarterIndex));
       const nextIndex = Math.min(...planned.filter(item=>quarterIndex(item)>activeQuarter).map(quarterIndex));
@@ -88,6 +90,7 @@
         +'<div class="actions">'+link('Liberty requirements','liberty-requirements')+link('UW prerequisites',uwPage,'primary')+link('Course calendar','course-calendar')+'</div>'
         +'<div><h3>In progress</h3>'+courseList(inProgress,'No courses marked In progress.')+'</div>'
         +'<div><h3>'+esc(next.length?calendarQuarters[nextIndex]+' plan':'Next planned quarter')+'</h3>'+courseList(next,'No upcoming courses assigned to a quarter.')+'</div>'
+        +'<div><h3>Completed</h3>'+courseList(completedCourses,'No courses marked Completed yet.')+'</div>'
         +'<div><h3>Still to plan</h3>'+([unscheduledLiberty,unscheduledUw].some(items=>items.length)
           ?(unscheduledLiberty.length?'<p class="small"><strong>Liberty</strong> · '+esc(unscheduledLiberty.join(', '))+'</p>':'')
             +(unscheduledUw.length?'<p class="small"><strong>UW</strong> · '+esc(unscheduledUw.join(', '))+'</p>':'')
