@@ -113,6 +113,67 @@
       const badge = checked ? (liberty?'Liberty + UW':'UW') : liberty?'Liberty':'';
       return [badge,old].filter(Boolean).join(' · ');
     };
+    function courseOverlap(course) {
+      if (!uwRequirementFor(course)) return {type:'', possible:[]};
+      if (libertyRequirementFor(course)) return {type:'both', possible:[]};
+      const possible = Object.entries(libertyRequirements)
+        .filter(([, requirement]) => matchesBellevueOptions(course,requirement.courses))
+        .map(([name]) => name);
+      return {type:possible.length?'possible':'', possible};
+    }
+
+    let overlapFilter = '';
+    const originalSchoolPage = schoolPage;
+    schoolPage = () => {
+      originalSchoolPage();
+      const table = main.querySelector('.table-wrap');
+      if (!table) return;
+
+      const controls = document.createElement('div');
+      controls.className = 'toolbar';
+      controls.innerHTML = select('Course overlap','course-overlap',[
+        ['','All courses'],['both','Counts for both'],['possible','Possible overlaps']
+      ],overlapFilter);
+      const emptyMessage = document.createElement('p');
+      emptyMessage.className = 'panel small muted';
+      emptyMessage.setAttribute('role','status');
+      table.before(controls);
+      table.after(emptyMessage);
+
+      const courses = new Map(state.courses.map(course => [course.id,course]));
+      const entries = [...table.querySelectorAll('tbody tr')].map(row => {
+        const course = courses.get(row.querySelector('[data-action="edit-course"]').dataset.id);
+        const {type,possible} = courseOverlap(course);
+        if (type) {
+          const text = document.createElement('p');
+          text.className = 'small course-note';
+          text.innerHTML = '<span class="pill '+(type==='both'?'yes':'blue')+'">'
+            +(type==='both'?'Counts for both':'Possible overlap')+'</span>'
+            +(possible.length?' <span class="muted">Liberty options · '+esc(possible.join(' or '))+'</span>':'');
+          row.cells[2].append(text);
+        }
+        return {row,type};
+      });
+
+      const applyFilter = () => {
+        let visible = 0;
+        for (const {row,type} of entries) {
+          row.hidden = Boolean(overlapFilter && type!==overlapFilter);
+          if (!row.hidden) visible++;
+        }
+        table.hidden = !visible;
+        emptyMessage.hidden = Boolean(visible);
+        emptyMessage.textContent = overlapFilter==='both'?'No saved courses are linked to both requirements yet.'
+          :'No saved courses have an unassigned Liberty match and a UW requirement.';
+      };
+      const filter = controls.querySelector('select');
+      filter.addEventListener('change', () => {
+        overlapFilter = filter.value;
+        applyFilter();
+      });
+      applyFilter();
+    };
+
     const originalEditHour = editHour;
     editHour = (id='',type='Volunteer') => {
       originalEditHour(id,type);
