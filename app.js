@@ -4,7 +4,7 @@ const paths = {
   dashboard:'Dashboard', opportunities:'Opportunities', 'cna-jobs':'CNA', 'cna-jobs-18':'CNA',
   volunteers:'Volunteering', cna:'CNA',
   saved:'Saved opportunities', applications:'Applications', 'course-calendar':'Course Calendar',
-  hours:'Hours log', experience:'Work experience', school:'Schooling course planner', 'liberty-requirements':'Liberty graduation requirements', 'school-overlap':'Compare Liberty and UW Nursing', 'course-equivalency':'Course equivalency checker', 'uw-requirements':'UW Nursing requirements', data:'Data and backup'
+  hours:'Hours log', experience:'Work experience', school:'Schooling course planner', 'liberty-requirements':'Liberty graduation requirements', 'school-overlap':'Compare Liberty and UW Nursing', 'course-equivalency':'Course equivalency checker', 'uw-requirements':'UW Nursing requirements', 'adn-requirements':'Bellevue College ADN prerequisites', data:'Data and backup'
 };
 const icons = {
   pulse:'<path d="M2 12h5l3-6 4 12 3-6h5"/>',
@@ -204,6 +204,7 @@ const descriptions={
   school:'Plan your classes and track prerequisites.',
   'liberty-requirements':'See what you still need to graduate from Liberty and which Bellevue College classes you can use.',
   'uw-requirements':'Find Bellevue College courses for the UW Seattle BSN prerequisites.',
+  'adn-requirements':'Track the Bellevue College nursing prerequisites using your existing course plan.',
   'school-overlap':'See where a Bellevue College course could help with Liberty graduation and UW Nursing.',
   'course-calendar':'See your planned, in-progress, and completed courses by quarter.',
   data:'Export your tracker or restore a previous backup.'
@@ -357,10 +358,24 @@ function hoursPage(){
 const schoolingViews={
   'liberty-requirements':'Liberty graduation',
   'uw-requirements':'UW Nursing',
+  'adn-requirements':'Bellevue ADN',
   'school-overlap':'Compare both',
   school:'Course planner',
   'course-calendar':'Course Calendar'
 };
+const bellevueAdnPrerequisites=[
+  {name:'Anatomy and physiology I',credits:6,options:[['BIOL& 241','Human Anatomy & Physiology I']]},
+  {name:'Anatomy and physiology II',credits:6,options:[['BIOL& 242','Human Anatomy & Physiology II']]},
+  {name:'Microbiology',credits:6,options:[['BIOL& 260','Microbiology']]},
+  {name:'Chemistry',credits:6,options:[['CHEM& 121','Introduction to Chemistry']],
+    note:'If you’re planning CHEM& 161 for UW, ask Bellevue Nursing about a substitution before registering for both.'},
+  {name:'Statistics',credits:5,options:[['MATH 130','Introduction to Statistics']]},
+  {name:'Nutrition',credits:5,options:[['NUTR& 101','Nutrition']]},
+  {name:'Lifespan psychology',credits:5,options:[['PSYC& 200','Lifespan Psychology']]},
+  {name:'English composition',credits:5,options:[['ENGL& 101','English Composition I'],['ENGL 201','The Research Paper']]},
+  {name:'Professional communication',credits:5,options:[['CMST 252','Communication in a Diverse Healthcare Workplace'],['CMST 250','Communication in a Diverse Workplace'],['CMST 280','Intercultural Communication']],
+    note:'Bellevue prefers CMST 252 over CMST 250.'}
+];
 const schoolingTabs=()=>pageTabs('Schooling views',Object.entries(schoolingViews).map(([page,label])=>[page,label,view.page===page]));
 const schoolingSources=links=>'<div class="actions source-links">'+links.map(([label,url])=>externalLink(label,url)).join('')+'</div>';
 function schoolingTable(label,columns,rows){
@@ -400,7 +415,8 @@ function inferredCollegeCredits(course){
   if(!isBellevueCourse(course)) return;
   const code=courseCode(course.name);
   if(!code) return;
-  return bellevueCourseCredits[code]??bellevueCourseCredits[code.replace(' ','& ')];
+  return bellevueCourseCredits[code]??bellevueCourseCredits[code.replace(' ','& ')]
+    ??bellevueAdnPrerequisites.find(({options})=>options.some(([option])=>courseCode(option)===code))?.credits;
 }
 function matchesBellevueOptions(course,codes){
   const code=courseCode(course.name);
@@ -548,6 +564,37 @@ function uwRequirementsPage(){
     +'<div class="requirement-cards">'+sections.map(([heading,body])=>'<section class="panel"><h2>'+esc(heading)+'</h2><p class="small muted">'+esc(body)+'</p></section>').join('')
     +'</div></div><div class="requirement-table">'+uwExperiencePanel()+'</div>';
 }
+function adnRequirementsPage(){
+  let completed=0;
+  const rows=bellevueAdnPrerequisites.map(({name,credits,options,note})=>{
+    const codes=options.map(([code])=>code);
+    const planned=state.courses.filter(course=>matchesBellevueOptions(course,codes));
+    const complete=planned.some(course=>course.status==='Completed');
+    if(complete) completed++;
+    const choices=options.map(([code,title])=>'<span class="course-credit-option"><strong>'+esc(code)+'</strong> '+esc(title)+'</span>').join(' or ');
+    const plan=planned.length?coursePlanEntries(planned):'<div class="actions">'
+      +codes.map(code=>button('Plan '+code,'plan-adn-course',{id:code,tone:'ghost',symbol:'plus'})).join('')+'</div>';
+    return [
+      requirementProgressBox('<strong>'+esc(name)+'</strong><span class="small">'+esc(creditLabel(credits))+' per course</span>',complete),
+      (codes.length>1?'<p class="small muted">Choose one</p>':'')+choices+(note?'<p class="small muted course-note">'+esc(note)+'</p>':''),
+      plan
+    ];
+  });
+  const base='https://www.bellevuecollege.edu/nursing/adn/';
+  main.innerHTML=pageHead(link('Open course planner','school'))+schoolingTabs()
+    +'<div class="stack"><section class="panel">'
+    +'<p class="graduation-progress"><strong>'+number(completed)+' of '+number(rows.length)+' course requirements marked complete</strong></p>'
+    +'<p class="small muted">This checklist uses your saved course statuses. Bellevue verifies grades and any substitutions.</p>'
+    +schoolingSources([['Official Bellevue ADN prerequisites',base+'requirements/prerequisites/'],bellevueCreditSource])
+    +schoolingTable('Bellevue College ADN prerequisites',['ADN requirement','Bellevue College course options','Your course plan'],rows)+'</section>'
+    +'<section class="panel stack"><h2>Before you apply</h2><ul class="requirements-list">'
+    +'<li>Earn at least 2.0 in each prerequisite and at least a 3.0 GPA in each of the science and professional communication groups.</li>'
+    +'<li>Take the biology and chemistry prerequisites within five years of the application deadline. Bellevue allows up to three attempts per course, counting withdrawals, and uses the highest grade.</li>'
+    +'<li>You can apply with one course in progress if you’re actively taking it. Finish it with a 2.0 or higher before the program starts.</li>'
+    +'<li>Meet the nursing assistant requirement and take the TEAS.</li></ul>'
+    +schoolingSources([['Application instructions',base+'apply/'],['Nursing assistant requirement',base+'requirements/nac/'],['TEAS requirements',base+'requirements/tests/']])
+    +'</section></div>';
+}
 function schoolingOverlapPage(){
   const overlaps=uwPrerequisites.filter(row=>Object.hasOwn(libertyUwOverlap,row[1])).map(row=>{
     const {requirements,courses,note}=libertyUwOverlap[row[1]];
@@ -651,6 +698,7 @@ function render(){
     case 'hours': hoursPage(); break;
     case 'liberty-requirements': libertyRequirementsPage(); break;
     case 'uw-requirements': uwRequirementsPage(); break;
+    case 'adn-requirements': adnRequirementsPage(); break;
     case 'school-overlap': schoolingOverlapPage(); break;
     case 'school': schoolPage(); break;
     case 'course-calendar': courseCalendarPage(); break;
@@ -778,10 +826,10 @@ function planRequirement(requirement,isLiberty=false){
     {type:'link-course'});
   dialog.querySelector('select').required=true;
 }
-function editCourse(id='',requirement='',libertyRequirement='',term=''){
+function editCourse(id='',requirement='',libertyRequirement='',term='',name=''){
   const item=state.courses.find(course=>course.id===id);
   modal(item?'Edit course':'Add course','<div class="form-grid">'
-    +field('Course name or code',input('name',item?.name,'text','required maxlength="150"'),true)
+    +field('Course name or code',input('name',item?.name??name,'text','required maxlength="150"'),true)
     +field('School',input('school',item?.school??'Bellevue College'))
     +field('Term',input('term',item?.term??term,'text','list="calendar-quarters" placeholder="e.g. Winter 2027"')+calendarTermOptions)
     +field('College quarter credits (optional)',input('collegeCredits',item?.collegeCredits,'number','min="0.1" step="any" aria-describedby="college-credit-help"'+(item&&inferredCollegeCredits(item)?' placeholder="'+inferredCollegeCredits(item)+' catalog credits"':'')))
@@ -933,6 +981,7 @@ document.addEventListener('click',event=>{
     case 'add-course': editCourse(); break;
     case 'add-course-for-quarter': editCourse('','','',id); break;
     case 'plan-uw-course': planRequirement(id); break;
+    case 'plan-adn-course': editCourse('','','','',id); break;
     case 'plan-liberty-course': planRequirement(id,true); break;
     case 'new-uw-course': editCourse('',id); break;
     case 'new-liberty-course': editCourse('','',id); break;
