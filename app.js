@@ -431,12 +431,22 @@ function uwRequirementFor(course){
   return explicit??uwPrerequisites.find(([,name])=>matchesBellevueOptions(course,bellevueForUw[name][0]))?.[1];
 }
 const plannedCollegeCredits=course=>course.collegeCredits||inferredCollegeCredits(course);
-function libertyRequirementFor(course){
+function assignedLibertyRequirement(course){
   if(Object.hasOwn(libertyRequirements,course.libertyRequirement)) return course.libertyRequirement;
   const label=course.requirement.trim().toLowerCase();
-  const assigned=Object.keys(libertyRequirements).find(name=>name.toLowerCase()===label);
-  if(assigned) return assigned;
-  if(matchesBellevueOptions(course,libertyRequirements.Health.courses)) return 'Health';
+  return Object.keys(libertyRequirements).find(name=>name.toLowerCase()===label);
+}
+function libertyRequirementFor(course){
+  const assigned=assignedLibertyRequirement(course);
+  if(assigned||!isBellevueCourse(course)) return assigned;
+  // The first match gives ENGL& 101 to English 11. A saved override can apply it to English 12 instead.
+  const listed=Object.entries(libertyRequirements).find(([,requirement])=>matchesBellevueOptions(course,requirement.courses));
+  if(listed) return listed[0];
+  if(/independent stud|special topics/i.test(course.name)) return;
+  const code=courseCode(course.name);
+  if(/^(DANCE|PE|RECED) [1-9]\d{2}$/.test(code)) return 'PE';
+  if(/^(ASTR|BIOL|BOTAN|CHEM|ENVS|GEOL|METR|NUTR|OCEA|PHYS) [1-9]\d{2}$/.test(code)
+    && inferredCollegeCredits(course)) return 'Science elective';
 }
 function libertyCreditForCourse(course){
   if(course.libertyCredits!==undefined&&course.libertyCredits!=='') return Number(course.libertyCredits);
@@ -445,20 +455,35 @@ function libertyCreditForCourse(course){
 }
 function libertyProgress(){
   const byRequirement=Object.fromEntries(Object.keys(libertyRequirements).map(name=>[name,0]));
+  const completedForCredit=new Map();
   for(const course of state.courses){
     if(course.status!=='Completed') continue;
+    const credits=libertyCreditForCourse(course);
     const requirement=libertyRequirementFor(course);
-    if(!requirement) continue;
-    const applied=byRequirement[requirement]+(libertyCreditForCourse(course)??0);
-    byRequirement[requirement]=Math.min(libertyRequirements[requirement].credits,applied);
+    const code=isBellevueCourse(course)?courseCode(course.name):'';
+    if(credits===undefined||(!requirement&&!code)) continue;
+    // For duplicate Bellevue records, prefer a user-entered credit amount or assignment.
+    const priority=Number(Boolean(course.libertyCredits))*2+Number(Boolean(assignedLibertyRequirement(course)));
+    const key=code?'bellevue:'+code:course.id;
+    const current=completedForCredit.get(key);
+    if(!current||priority>current.priority||(priority===current.priority&&credits>current.credits)){
+      completedForCredit.set(key,{credits,requirement,priority});
+    }
+  }
+  let added=0;
+  for(const {credits,requirement} of completedForCredit.values()){
+    added+=credits;
+    if(requirement){
+      byRequirement[requirement]=Math.min(libertyRequirements[requirement].credits,byRequirement[requirement]+credits);
+    }
   }
   const {earned:baseline,total}=libertyCreditProgress;
-  const earned=Math.min(total,baseline+Object.values(byRequirement).reduce((sum,credits)=>sum+credits,0));
+  const earned=Math.min(total,baseline+added);
   return {byRequirement,earned,total,remaining:total-earned};
 }
 function plannedCollegeCreditLabel(course){
   const quarterCredits=plannedCollegeCredits(course);
-  const highSchool=libertyRequirementFor(course)?libertyCreditForCourse(course):undefined;
+  const highSchool=libertyCreditForCourse(course);
   return (quarterCredits?' · '+number(Number(quarterCredits))+' quarter credits':'')
     +(highSchool?' · '+number(highSchool)+(course.libertyCredits?' HS ':' estimated HS ')+(highSchool===1?'credit':'credits'):'');
 }
@@ -508,7 +533,7 @@ function libertyRequirementsPage(){
   const conversionRows=libertyCreditConversion.map(([college,highSchool])=>[esc(college),esc(creditLabel(highSchool))]);
   main.innerHTML=pageHead()+schoolingTabs()
     +'<div class="stack"><section class="panel"><p class="graduation-progress"><strong>'+number(earned)+' of '+number(total)+' high school credits earned</strong><span>'+number(remaining)+' credits remaining</span></p>'
-    +'<p class="small muted">Starts with your 15 earned credits. Completed courses count toward their assigned Liberty requirement. Bellevue HLTH 250 is matched to Health automatically. Use the Liberty high school credit field to enter the amount awarded.</p>'
+    +'<p class="small muted">Starts with your 15 earned credits. Completed Bellevue courses with known credits add to the total once. Listed matches also fill their Liberty requirement. Set a course’s Liberty credits to 0 if its credit is already included in the starting total.</p>'
     +schoolingSources([['Liberty’s Bellevue course guide',libertyRunningStartGuide],['Liberty Running Start',libertyRunningStart],bellevueCreditSource])
     +schoolingTable('Liberty graduation courses',['Liberty requirement','Bellevue College course options','Your course plan'],rows)+'</section>'
     +'<section class="panel"><h2>Running Start credit conversion</h2>'
@@ -841,9 +866,9 @@ function editCourse(id='',requirement='',libertyRequirement='',term='',name=''){
     +field('Grade',input('grade',item?.grade))
     +field('Prerequisite or graduation requirement',input('requirement',requirement||item?.requirement||'','text','list="uw-prerequisite-options"'+(item&&uwRequirementFor(item)?' placeholder="'+esc(uwRequirementFor(item))+'"':''))
       +'<datalist id="uw-prerequisite-options">'+options([...uwPrerequisites.map(row=>row[1]),noUwPrerequisite],'')+'</datalist>',true)
-    +selectField('Liberty graduation requirement','libertyRequirement',[['','None selected'],...Object.keys(libertyRequirements)],libertyRequirement||(item&&libertyRequirementFor(item))||'')
+    +selectField('Liberty graduation requirement','libertyRequirement',[['','Automatic match'],...Object.keys(libertyRequirements)],libertyRequirement||(item&&assignedLibertyRequirement(item))||'')
     +field('Liberty high school credits (optional)',input('libertyCredits',item?.libertyCredits,'number','min="0" step="any" aria-describedby="liberty-credit-help"'))
-    +'<p class="small muted full" id="liberty-credit-help">Enter the high school credit Liberty awarded if it differs from the Bellevue conversion, or if this is a high school course. Enter 0 if no credit was awarded.</p>'
+    +'<p class="small muted full" id="liberty-credit-help">Enter the high school credit Liberty awarded if it differs from the Bellevue conversion, or if this is a high school course. Enter 0 if no credit was awarded or the course is already included in your starting Liberty credits.</p>'
     +field('Notes',area('notes',item?.notes),true)+'</div>',
     (item?button('Delete','confirm-delete',{id,tone:'ghost danger',extra:'data-record="course"'}):'')+cancel()+submit('Save course'),{type:'course',id});
 }
