@@ -409,7 +409,8 @@ function courseCode(name){
   const match=name.trim().toUpperCase().match(/^([A-Z]+)\s*&?\s*(\d{3})\b/);
   if(!match) return '';
   const [,subject,level]=match;
-  return (subject==='ENGLISH'?'ENGL':subject)+' '+level;
+  const aliases={ENGLISH:'ENGL',HEALTH:'HLTH'};
+  return (aliases[subject]??subject)+' '+level;
 }
 function inferredCollegeCredits(course){
   if(!isBellevueCourse(course)) return;
@@ -433,7 +434,9 @@ const plannedCollegeCredits=course=>course.collegeCredits||inferredCollegeCredit
 function libertyRequirementFor(course){
   if(Object.hasOwn(libertyRequirements,course.libertyRequirement)) return course.libertyRequirement;
   const label=course.requirement.trim().toLowerCase();
-  return Object.keys(libertyRequirements).find(name=>name.toLowerCase()===label);
+  const assigned=Object.keys(libertyRequirements).find(name=>name.toLowerCase()===label);
+  if(assigned) return assigned;
+  if(matchesBellevueOptions(course,libertyRequirements.Health.courses)) return 'Health';
 }
 function libertyCreditForCourse(course){
   if(course.libertyCredits!==undefined&&course.libertyCredits!=='') return Number(course.libertyCredits);
@@ -505,7 +508,7 @@ function libertyRequirementsPage(){
   const conversionRows=libertyCreditConversion.map(([college,highSchool])=>[esc(college),esc(creditLabel(highSchool))]);
   main.innerHTML=pageHead()+schoolingTabs()
     +'<div class="stack"><section class="panel"><p class="graduation-progress"><strong>'+number(earned)+' of '+number(total)+' high school credits earned</strong><span>'+number(remaining)+' credits remaining</span></p>'
-    +'<p class="small muted">Starts with your 15 earned credits. Completed courses count toward their assigned Liberty requirement. Use the Liberty high school credit field to enter the amount awarded.</p>'
+    +'<p class="small muted">Starts with your 15 earned credits. Completed courses count toward their assigned Liberty requirement. Bellevue HLTH 250 is matched to Health automatically. Use the Liberty high school credit field to enter the amount awarded.</p>'
     +schoolingSources([['Liberty’s Bellevue course guide',libertyRunningStartGuide],['Liberty Running Start',libertyRunningStart],bellevueCreditSource])
     +schoolingTable('Liberty graduation courses',['Liberty requirement','Bellevue College course options','Your course plan'],rows)+'</section>'
     +'<section class="panel"><h2>Running Start credit conversion</h2>'
